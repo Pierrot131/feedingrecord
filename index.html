@@ -185,7 +185,7 @@ async function sb(tbl,method='GET',qs='',body=null,up=false){
   const t=await r.text();return t?JSON.parse(t):null;
 }
 let page='record',date=ltoday(),weekOffset=0,monthOffset=0;
-let foods=[],recs={},weights={},cfg={targetProtein:50};
+let foods=[],recs={},weights={},cfg={targetProtein:50,petName:'わんこ'};
 const charts={},loaded=new Set();
 function ltoday(){const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())}
 function p2(n){return String(n).padStart(2,'0')}
@@ -217,8 +217,8 @@ async function boot(){
   try{
     const[fr,sr]=await Promise.all([sb('foods','GET','order=created_at'),sb('settings','GET','select=key,value')]);
     foods=fr||[];cfg={targetProtein:50};
-    for(const r of sr||[]){if(r.key==='targetProtein')cfg.targetProtein=parseFloat(r.value)||50;}
-    await ensureDate(date);goPage('record');
+    for(const r of sr||[]){if(r.key==='targetProtein')cfg.targetProtein=parseFloat(r.value)||50;if(r.key==='petName')cfg.petName=r.value||'わんこ';}
+    updateTitle();await ensureDate(date);goPage('record');
   }catch(e){toast('データ読み込みに失敗しました','err');console.error(e);}
 }
 function goPage(p){page=p;document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));document.getElementById('nav-'+p)?.classList.add('active');render();}
@@ -372,7 +372,15 @@ async function wkShift(n){const tgt=parseFloat(cfg.targetProtein)||50;btnShift('
 async function mShift(n){const tgt=parseFloat(cfg.targetProtein)||50;btnShift('mth-inner',n,async()=>{monthOffset+=n;await Promise.all([ensureMth(monthOffset-1),ensureMth(monthOffset),monthOffset<0?ensureMth(monthOffset+1):Promise.resolve()]);rebuildMth(tgt);});}
 function renderMaster(){
   const list=foods.length?'<ul class="food-list">'+foods.map(f=>'<li class="food-item"><span class="food-dot"></span><div class="food-info"><div class="food-nm">'+escH(f.name)+'</div><div class="food-mt">🥩 '+f.protein+'g ／ 🔥 '+f.calories+'kcal'+(f.maker?' ／ '+escH(f.maker):'')+'</div></div><div class="food-acts"><button class="btn btn-o btn-sm" onclick="openFoodMo(\''+f.id+'\')">編集</button><button class="btn btn-d btn-sm" onclick="delFood(\''+f.id+'\')">削除</button></div></li>').join('')+'</ul>':'<div class="empty"><p>まだ餌が登録されていません</p></div>';
-  document.getElementById('page').innerHTML='<div class="pg-hd"><div><div class="pg-lbl">マスタ</div><div class="pg-ttl">餌一覧</div></div><button class="btn btn-p btn-sm" onclick="openFoodMo()">＋ 追加</button></div><div class="card" style="padding:0 0 1px">'+list+'</div>';
+  document.getElementById('page').innerHTML='<div class="pg-hd"><div><div class="pg-lbl">マスタ</div><div class="pg-ttl">設定 ＆ 餌一覧</div></div><button class="btn btn-p btn-sm" onclick="openFoodMo()">＋ 追加</button></div>'
+    +'<div class="card"><div class="st-ttl">🐾 なまえ設定</div><div class="fg"><label class="fl" for="pet-nm">タイトルに表示するなまえ（未入力の場合「わんこ」）</label><input class="fi" id="pet-nm" name="pet-name" value="'+escA(cfg.petName||'わんこ')+'" placeholder="わんこ"></div><button class="btn btn-p btn-full" onclick="savePetName()">保存する</button></div>'
+    +'<div class="card" style="padding:0 0 1px">'+list+'</div>';
+}
+async function savePetName(){
+  const v=document.getElementById('pet-nm').value.trim()||'わんこ';
+  cfg.petName=v;
+  try{await sb('settings','POST','',{key:'petName',value:v},true);updateTitle();toast('「'+v+'ごはん日誌」に変更しました ✓','ok');}
+  catch{toast('保存に失敗しました','err');}
 }
 function openFoodMo(fid){
   const f=fid?fd(fid):null;
@@ -400,6 +408,7 @@ async function saveCfg(){
   catch{toast('保存に失敗しました','err');}
 }
 
+function updateTitle(){const n=cfg.petName||'わんこ';document.querySelector('.hdr-ttl').textContent=n+'ごはん日誌';}
 function openMo(){document.getElementById('mo').classList.add('open');}
 function closeMo(){document.getElementById('mo').classList.remove('open');}
 function toast(msg,type){const c=document.getElementById('toasts'),t=document.createElement('div');t.className='toast '+(type||'');t.textContent=msg;c.appendChild(t);setTimeout(()=>t.remove(),3100);}
