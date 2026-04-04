@@ -91,8 +91,8 @@ body{font-family:'Barlow',sans-serif;background:var(--bg);color:var(--tx);min-he
 .wt-cell.wt-td{background:rgba(193,127,80,.04)}
 .wt-icon{font-size:1rem;color:var(--tx);line-height:1}
 .wt-tot td{background:var(--sf2)}
-.wt-tlbl{padding:7px 3px;font-size:.67rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--tx);text-align:center}
-.wt-tcell{padding:6px 3px;text-align:center}
+.wt-tlbl{padding:4px 3px;font-size:.67rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--tx);text-align:center}
+.wt-tcell{padding:4px 3px;text-align:center}
 .wt-tval{font-size:.75rem;font-weight:600;line-height:1;margin-bottom:3px}
 .mini-tr{height:3px;background:var(--bd2);border-radius:2px;overflow:hidden;margin:0 4px}
 .mini-fl{height:100%;border-radius:2px}
@@ -153,6 +153,10 @@ textarea.fi{resize:vertical;min-height:72px}
 .toast.ok{background:var(--gn)}.toast.err{background:var(--rd)}
 @keyframes tin{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 @keyframes tout{to{opacity:0}}
+.poop-btns{display:flex;gap:8px;margin-top:2px}
+.pb{flex:1;padding:10px 4px;border:1px solid var(--bd);border-radius:2px;background:var(--sf2);cursor:pointer;font-size:1.35rem;text-align:center;transition:all .15s}
+.pb:hover{border-color:var(--tx)}
+.pb.sel{background:var(--tx);border-color:var(--tx)}
 </style>
 </head>
 <body>
@@ -185,7 +189,7 @@ async function sb(tbl,method='GET',qs='',body=null,up=false){
   const t=await r.text();return t?JSON.parse(t):null;
 }
 let page='record',date=ltoday(),weekOffset=0,monthOffset=0;
-let foods=[],recs={},weights={},cfg={targetProtein:50,petName:'わんこ'};
+let foods=[],recs={},weights={},poops={},cfg={targetProtein:50,petName:'わんこ'};
 const charts={},loaded=new Set();
 function ltoday(){const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())}
 function p2(n){return String(n).padStart(2,'0')}
@@ -198,13 +202,15 @@ function dayProt(d){const day=recs[d]||{};let tp=0;['朝','昼','晩'].forEach(m
 async function ensureRange(s,e){
   const key=s+'__'+e;if(loaded.has(key))return;loaded.add(key);
   try{
-    const[rv,wv]=await Promise.all([
+    const[rv,wv,pv]=await Promise.all([
       sb('records','GET','date=gte.'+s+'&date=lte.'+e+'&select=id,date,meal_time,food_id,amount'),
-      sb('weights','GET','date=gte.'+s+'&date=lte.'+e+'&select=id,date,weight')
+      sb('weights','GET','date=gte.'+s+'&date=lte.'+e+'&select=id,date,weight'),
+      sb('poops','GET','date=gte.'+s+'&date=lte.'+e+'&select=id,date,status')
     ]);
-    let d=s;while(d<=e){if(recs[d]===undefined)recs[d]={};if(weights[d]===undefined)weights[d]=null;d=addDays(d,1);}
+    let d=s;while(d<=e){if(recs[d]===undefined)recs[d]={};if(weights[d]===undefined)weights[d]=null;if(poops[d]===undefined)poops[d]=null;d=addDays(d,1);}
     for(const r of rv||[]){recs[r.date][r.meal_time]={id:r.id,foodId:r.food_id,amount:r.amount};}
     for(const w of wv||[]){weights[w.date]={id:w.id,weight:w.weight};}
+    for(const p of pv||[]){poops[p.date]={id:p.id,status:p.status};}
   }catch{loaded.delete(key);}
 }
 async function ensureDate(d){if(recs[d]!==undefined)return;await ensureRange(d,d)}
@@ -237,9 +243,13 @@ async function renderRecord(){
     const radios=[0.33,0.5,1].map(v=>'<label class="rl'+(amt===v?' sel':'')+((!fid)?' dis':'')+'"><input type="radio" name="amt-'+m+'" value="'+v+'" onchange="setAmt(\''+m+'\','+v+')" '+(amt===v?'checked ':'')+(!fid?'disabled':'')+'>'+AL[String(v)]+'</label>').join('');
     return '<div class="meal-slot '+(f?'has-food':'')+'" id="slot-'+m+'"><div class="meal-hd"><span class="meal-lbl">'+ICONS[m]+' '+m+'</span>'+(f?'<button class="meal-clr" onclick="clrMeal(\''+m+'\')">✕ 削除</button>':'')+'</div><select class="meal-sel" name="meal-'+m+'" onchange="selMeal(\''+m+'\',this.value)"><option value="">— 選択してください —</option>'+foods.map(x=>'<option value="'+x.id+'"'+(x.id===fid?' selected':'')+'>'+escH(x.name)+'</option>').join('')+'</select>'+(f&&p!=null?'<div class="meal-info"><span>🥩 '+p+'g</span><span>🔥 '+c+'kcal</span></div>':'')+'<div class="amt-row"><span class="amt-lbl">量</span><div class="radio-g">'+radios+'</div></div></div>';
   }).join('');
+  const pp=poops[date];
+  const PSTATUS=['💩','😓','🚰','🩸'];
+  const pbtns=PSTATUS.map(s=>'<button class="pb'+(pp&&pp.status===s?' sel':'')+'" onclick="togglePoop(\''+s+'\')">'+s+'</button>').join('');
   el.innerHTML='<div class="date-nav"><button class="dnav-btn" onclick="mvDate(-1)">◀</button><div class="date-disp" onclick="openCal()"><div class="date-main">'+di.main+(di.isToday?'<span class="today-badge">TODAY</span>':'')+'</div><div class="date-sub">'+di.sub+'　🗓 タップで変更</div></div><button class="dnav-btn" onclick="mvDate(1)" '+(date>=ltoday()?'disabled':'')+'>▶</button></div>'
     +'<div class="card"><div class="card-lbl">🍽 給餌記録</div><div class="meal-slots">'+slots+'</div></div>'
     +'<div class="card"><div class="card-lbl">⚖️ 体重記録</div><div class="wt-row"><div class="wt-wrap"><input class="wt-input" id="wt-i" name="weight-'+date+'" type="number" step="0.01" min="0" max="100" value="'+(wt?wt.weight:'')+'" placeholder="例: 5.20"><span class="wt-unit">kg</span></div><button class="wt-btn" onclick="saveWt()">保存</button></div></div>'
+    +'<div class="card"><div class="card-lbl">💩 うんちの状態</div><div class="poop-btns">'+pbtns+'</div></div>'
     +'<div class="card"><div class="card-lbl">📊 本日のサマリー</div><div class="sum-grid"><div class="sum-cell"><div class="sum-val">'+tp.toFixed(1)+'<span class="sum-unit"> g</span></div><div class="sum-lbl">タンパク質</div></div><div class="sum-cell"><div class="sum-val">'+Math.round(tc)+'<span class="sum-unit"> kcal</span></div><div class="sum-lbl">カロリー</div></div></div><div class="prog-hd"><span>目標達成率</span><span><b>'+pct+'%</b>（目標 '+tgt+'g）</span></div><div class="prog-tr"><div class="prog-fl" style="width:'+pct+'%;background:'+fc+'"></div></div>'+(over?'<div class="achieved">✓ 目標達成！おつかれさまです 🎉</div>':'')+'</div>';
 }
 async function mvDate(n){const nx=addDays(date,n);if(n>0&&nx>ltoday())return;date=nx;document.getElementById('page').innerHTML=ldH();await ensureDate(date);renderRecord();}
@@ -266,6 +276,17 @@ async function clrMeal(m){
   const r=recs[date]?recs[date][m]:null;if(!r)return;
   if(!r._local){try{await sb('records','DELETE','id=eq.'+r.id);}catch{toast('削除に失敗しました','err');return;}}
   delete recs[date][m];renderRecord();toast(m+'ごはんを削除しました');
+}
+async function togglePoop(status){
+  const ex=poops[date];
+  if(ex&&ex.status===status){
+    try{await sb('poops','DELETE','id=eq.'+ex.id);poops[date]=null;renderRecord();toast('うんち記録を削除しました');}
+    catch{toast('削除に失敗しました','err');}
+  }else{
+    const id=ex?ex.id:uid();
+    try{await sb('poops','POST','',{id:id,date:date,status:status,updated_at:new Date().toISOString()},true);poops[date]={id:id,status:status};renderRecord();toast('うんち '+status+' を記録しました ✓','ok');}
+    catch{toast('保存に失敗しました','err');}
+  }
 }
 async function saveWt(){
   const w=parseFloat(document.getElementById('wt-i').value);
@@ -318,9 +339,10 @@ function buildWkPanel(off,tgt,pcId,wcId){
     return'<tr><td class="wt-rlbl">'+m+'</td>'+cells+'</tr>';
   }).join('');
   const totCells=days.map(d=>{const tp=dayProt(d);if(tp===0)return'<td class="wt-tcell"></td>';const pct=Math.min(tp/tgt*100,100),col=pCol(tp,tgt);return'<td class="wt-tcell"><div class="wt-tval">'+tp.toFixed(0)+'g</div><div class="mini-tr"><div class="mini-fl" style="width:'+pct+'%;background:'+col+'"></div></div></td>';}).join('');
+  const poopCells=days.map(d=>{const pp=poops[d];const di=fmtD(d);return'<td class="wt-tcell '+(di.isToday?'wt-td':'')+'" style="font-size:.95rem">'+(pp?pp.status:'')+'</td>';}).join('');
   const hasWt=days.some(d=>weights[d]&&weights[d].weight);
   return'<div class="wk-bar"><button class="wk-btn" onclick="wkShift(-1)">◀</button><span class="wk-lbl">'+f0.short+'〜'+f6.short+'</span><button class="wk-btn" onclick="wkShift(1)" '+(off>=0?'disabled':'')+'>▶</button></div>'
-    +'<div class="card" style="padding:10px 8px 8px"><div class="card-lbl" style="padding-left:6px">🍽 給餌 ＋ タンパク質合計</div><div style="overflow-x:auto"><table class="week-tbl"><colgroup><col style="width:28px"><col><col><col><col><col><col><col></colgroup><thead><tr><th class="wt-hdr"></th>'+hdrs+'</tr></thead><tbody>'+mealRows+'<tr class="wt-tot"><td class="wt-tlbl">合計</td>'+totCells+'</tr></tbody></table></div><div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;padding-top:6px;border-top:1px solid var(--bd2);font-size:.68rem;color:var(--mt)"><span>◯ 完食　△ 1/2　▲ 1/3</span><span style="margin-left:auto">目標 '+tgt+'g</span></div></div>'
+    +'<div class="card" style="padding:10px 8px 8px"><div class="card-lbl" style="padding-left:6px">🍽 給餌 ＋ タンパク質合計</div><div style="overflow-x:auto"><table class="week-tbl"><colgroup><col style="width:28px"><col><col><col><col><col><col><col></colgroup><thead><tr><th class="wt-hdr"></th>'+hdrs+'</tr></thead><tbody>'+mealRows+'<tr class="wt-tot"><td class="wt-tlbl">計</td>'+totCells+'</tr><tr class="wt-tot"><td class="wt-tlbl">便</td>'+poopCells+'</tr></tbody></table></div><div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;padding-top:6px;border-top:1px solid var(--bd2);font-size:.68rem;color:var(--mt)"><span>◯ 完食　△ 1/2　▲ 1/3</span><span style="margin-left:auto">目標 '+tgt+'g</span></div></div>'
     +(hasWt?'<div class="card"><div class="card-lbl">⚖️ 体重推移</div><div class="chart-sm"><canvas id="'+wcId+'"></canvas></div></div>':'<div class="card" style="padding:12px 14px"><div style="font-size:.78rem;color:var(--mt);text-align:center">この週の体重記録はありません</div></div>');
 }
 function initWkC(off,pcId,wcId){
@@ -404,7 +426,7 @@ function renderSettings(){
 async function saveCfg(){
   const v=parseFloat(document.getElementById('tgt-p').value);if(!v||v<=0){toast('正しい数値を入力してください','err');return;}
   cfg.targetProtein=v;
-  try{await sb('settings','POST','',{key:'targetProtein',value:String(v)},true);recs={};weights={};loaded.clear();toast('設定を保存しました 🎯','ok');}
+  try{await sb('settings','POST','',{key:'targetProtein',value:String(v)},true);recs={};weights={};poops={};loaded.clear();toast('設定を保存しました 🎯','ok');}
   catch{toast('保存に失敗しました','err');}
 }
 
