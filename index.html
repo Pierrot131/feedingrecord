@@ -384,8 +384,8 @@ function setupSwipe(outId,innId,onL,onR){
   out.addEventListener('touchend',e=>{
     if(!active)return;active=false;
     const dx=e.changedTouches[0].clientX-sx,th=out.offsetWidth*.22;
-    if(dx>th){inn.style.transition='transform .32s cubic-bezier(.25,.46,.45,.94)';inn.style.transform='translateX(0%)';inn.addEventListener('transitionend',onR,{once:true});}
-    else if(dx<-th){inn.style.transition='transform .32s cubic-bezier(.25,.46,.45,.94)';inn.style.transform='translateX(-66.666%)';inn.addEventListener('transitionend',onL,{once:true});}
+    if(dx>th){inn.style.transition='transform .32s cubic-bezier(.25,.46,.45,.94)';inn.style.transform='translateX(0%)';inn.addEventListener('transitionend',onL,{once:true});}
+    else if(dx<-th){inn.style.transition='transform .32s cubic-bezier(.25,.46,.45,.94)';inn.style.transform='translateX(-66.666%)';inn.addEventListener('transitionend',onR,{once:true});}
     else{inn.style.transition='transform .25s ease';inn.style.transform='translateX(-33.333%)';}
   },{passive:true});
 }
