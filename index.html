@@ -160,6 +160,7 @@ textarea.fi{resize:vertical;min-height:72px}
 .pb:hover{border-color:var(--tx)}
 .pb.sel{background:var(--tx);border-color:var(--tx)}
 .app-hdr{flex-wrap:wrap}.dog-sw{display:flex;gap:6px;margin-left:auto;overflow-x:auto}.dog-chip{border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;border-radius:999px;padding:4px 12px;font:inherit;font-size:.78rem;cursor:pointer;white-space:nowrap}.dog-chip.on{background:#fff;color:#1A1614;font-weight:700}
+.drag-h{cursor:grab;touch-action:none;user-select:none;padding:6px 8px 6px 2px;color:var(--mt);font-size:1rem}.food-item.dragging{opacity:.6;background:var(--sf2)}
 </style>
 </head>
 <body>
@@ -231,7 +232,7 @@ async function boot(){
 
   document.getElementById('page').innerHTML=ldH();
   try{
-    const[fr,dr]=await Promise.all([sb('foods','GET','order=created_at'),sb('dogs','GET','order=sort,created_at')]);
+    const[fr,dr]=await Promise.all([sb('foods','GET','order=sort,created_at'),sb('dogs','GET','order=sort,created_at')]);
     foods=fr||[];dogs=dr||[];
     const sv=lsGet('curDog');curDog=dg(sv)?sv:(dogs[0]?dogs[0].id:'');applyDog();
     updateTitle();await ensureDate(date);goPage('record');
@@ -403,7 +404,7 @@ function btnShift(innId,n,cb){const inn=document.getElementById(innId);if(!inn){
 async function wkShift(n){const tgt=parseFloat(cfg.targetProtein)||50;btnShift('wk-inner',n,async()=>{weekOffset+=n;await Promise.all([ensureWeek(weekOffset-1),ensureWeek(weekOffset),weekOffset<0?ensureWeek(weekOffset+1):Promise.resolve()]);rebuildWk(tgt);});}
 async function mShift(n){const tgt=parseFloat(cfg.targetProtein)||50;btnShift('mth-inner',n,async()=>{monthOffset+=n;await Promise.all([ensureMth(monthOffset-1),ensureMth(monthOffset),monthOffset<0?ensureMth(monthOffset+1):Promise.resolve()]);rebuildMth(tgt);});}
 function renderMaster(){
-  const list=foods.length?'<ul class="food-list">'+foods.map(f=>'<li class="food-item"><span class="food-dot"></span><div class="food-info"><div class="food-nm">'+escH(f.name)+'</div><div class="food-mt">'+(parseFloat(f.serving_g)>0?'⚖️ '+f.serving_g+'g ／ ':'')+'🥩 '+f.protein+'g ／ 🔥 '+f.calories+'kcal'+(f.maker?' ／ '+escH(f.maker):'')+'</div></div><div class="food-acts"><button class="btn btn-o btn-sm" onclick="openFoodMo(\''+f.id+'\')">編集</button><button class="btn btn-d btn-sm" onclick="delFood(\''+f.id+'\')">削除</button></div></li>').join('')+'</ul>':'<div class="empty"><p>まだ餌が登録されていません</p></div>';
+  const list=foods.length?'<ul class="food-list">'+foods.map(f=>'<li class="food-item" data-id="'+f.id+'"><span class="drag-h" onpointerdown="dragStart(event)">☰</span><div class="food-info"><div class="food-nm">'+escH(f.name)+'</div><div class="food-mt">'+(parseFloat(f.serving_g)>0?'⚖️ '+f.serving_g+'g ／ ':'')+'🥩 '+f.protein+'g ／ 🔥 '+f.calories+'kcal'+(f.maker?' ／ '+escH(f.maker):'')+'</div></div><div class="food-acts"><button class="btn btn-o btn-sm" onclick="openFoodMo(\''+f.id+'\')">編集</button><button class="btn btn-d btn-sm" onclick="delFood(\''+f.id+'\')">削除</button></div></li>').join('')+'</ul>':'<div class="empty"><p>まだ餌が登録されていません</p></div>';
   document.getElementById('page').innerHTML='<div class="pg-hd"><div><div class="pg-lbl">マスタ</div><div class="pg-ttl">わんこ ＆ 餌</div></div></div>'
     +'<div class="card"><div class="st-ttl" style="display:flex;justify-content:space-between;align-items:center">🐾 わんこ一覧<button class="btn btn-o btn-sm" onclick="openDogMo()">＋ わんこを追加</button></div>'+dogs.map(d=>'<div class="food-item"><div class="food-info"><div class="food-nm">'+escH(d.name)+(d.id===curDog?' ✓':'')+'</div><div class="food-mt">🎯 目標 '+d.target_protein+'g</div></div><div class="food-acts"><button class="btn btn-o btn-sm" onclick="openDogMo(\''+d.id+'\')">編集</button>'+(dogs.length>1?'<button class="btn btn-d btn-sm" onclick="delDog(\''+d.id+'\')">削除</button>':'')+'</div></div>').join('')+'</div>'
     +'<div class="card" style="padding:0 0 1px"><div class="st-ttl" style="display:flex;justify-content:space-between;align-items:center;padding:14px 14px 0">🍖 餌一覧<button class="btn btn-p btn-sm" onclick="openFoodMo()">＋ 餌を追加</button></div>'+list+'</div>';
@@ -432,14 +433,35 @@ function openFoodMo(fid){
 }
 async function saveFood(fid){
   const name=document.getElementById('fn').value.trim();if(!name){toast('名前を入力してください','err');return;}
-  const nf={id:fid||uid(),name:name,protein:parseFloat(document.getElementById('fp').value)||0,calories:parseFloat(document.getElementById('fc').value)||0,serving_g:parseFloat(document.getElementById('fg').value)||0,maker:document.getElementById('fm').value.trim(),memo:document.getElementById('fmemo').value.trim(),created_at:fid?(fd(fid)?fd(fid).created_at:new Date().toISOString()):new Date().toISOString()};
-  try{await sb('foods','POST','',nf,true);if(fid){const i=foods.findIndex(x=>x.id===fid);if(i>=0)foods[i]=nf;}else foods.push(nf);closeMo();renderMaster();toast(name+' を'+(fid?'更新':'追加')+'しました','ok');}
+  const nf={id:fid||uid(),name:name,protein:parseFloat(document.getElementById('fp').value)||0,calories:parseFloat(document.getElementById('fc').value)||0,sort:fid?(fd(fid).sort||0):Math.min(0,...foods.map(x=>x.sort||0))-1,serving_g:parseFloat(document.getElementById('fg').value)||0,maker:document.getElementById('fm').value.trim(),memo:document.getElementById('fmemo').value.trim(),created_at:fid?(fd(fid)?fd(fid).created_at:new Date().toISOString()):new Date().toISOString()};
+  try{await sb('foods','POST','',nf,true);if(fid){const i=foods.findIndex(x=>x.id===fid);if(i>=0)foods[i]=nf;}else foods.unshift(nf);closeMo();renderMaster();toast(name+' を'+(fid?'更新':'追加')+'しました','ok');}
   catch{toast('保存に失敗しました','err');}
 }
 async function delFood(fid){
   const f=fd(fid);if(!confirm('「'+f.name+'」を削除しますか？'))return;
   try{await sb('foods','DELETE','id=eq.'+fid);foods=foods.filter(x=>x.id!==fid);renderMaster();toast('削除しました');}
   catch{toast('削除に失敗しました','err');}
+}
+let drg=null;
+function dragStart(e){
+  const li=e.target.closest('.food-item');if(!li)return;e.preventDefault();
+  drg={li,ul:li.parentNode};li.classList.add('dragging');
+  document.addEventListener('pointermove',dragMove);document.addEventListener('pointerup',dragEnd,{once:true});
+}
+function dragMove(e){
+  if(!drg)return;
+  const items=[...drg.ul.querySelectorAll('.food-item:not(.dragging)')];
+  const nx=items.find(it=>{const r=it.getBoundingClientRect();return e.clientY<r.top+r.height/2;});
+  nx?drg.ul.insertBefore(drg.li,nx):drg.ul.appendChild(drg.li);
+}
+async function dragEnd(){
+  document.removeEventListener('pointermove',dragMove);if(!drg)return;
+  drg.li.classList.remove('dragging');
+  const ids=[...drg.ul.querySelectorAll('.food-item')].map(x=>x.dataset.id);drg=null;
+  const before=foods.map(f=>f.id).join();if(ids.join()===before)return;
+  foods=ids.map((id,i)=>Object.assign(fd(id),{sort:i+1}));
+  try{await sb('foods','POST','',foods.map(f=>({id:f.id,name:f.name,sort:f.sort})),true);toast('並び順を保存しました ✓','ok');}
+  catch{toast('並び順の保存に失敗しました','err');}
 }
 function renderSettings(){
   document.getElementById('page').innerHTML='<div class="pg-hd"><div><div class="pg-lbl">設定</div><div class="pg-ttl">Settings</div></div></div><div class="card"><div class="st-ttl">🎯 '+escH(cfg.petName)+' の目標タンパク質量</div><div class="fg"><label class="fl" for="tgt-p">1日の目標タンパク質</label><div class="iw"><input class="fi" id="tgt-p" name="target-protein" type="number" step="0.1" min="0" value="'+(cfg.targetProtein||50)+'"><span class="iu">g</span></div></div><button class="btn btn-p btn-full" onclick="saveCfg()">保存する</button></div><div class="card"><div class="st-ttl">🔗 Supabase 接続情報</div><div style="font-size:.68rem;color:var(--mt);margin-bottom:4px">URL</div><div class="sb-box">'+SB_URL+'</div></div>';
