@@ -65,7 +65,7 @@ body{font-family:'Barlow',sans-serif;background:var(--bg);color:var(--tx);min-he
 .wt-unit{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:.78rem;color:var(--mt);pointer-events:none}
 .wt-btn{background:var(--tx);color:white;border:none;border-radius:2px;padding:9px 16px;font-family:'Barlow',sans-serif;font-size:.8rem;font-weight:600;cursor:pointer;white-space:nowrap;transition:opacity .15s}
 .wt-btn:hover{opacity:.8}
-.sum-grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--bd2);border:1px solid var(--bd2);border-radius:4px;overflow:hidden;margin-bottom:12px}
+.sum-grid{grid-template-columns:repeat(3,1fr)!important;display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--bd2);border:1px solid var(--bd2);border-radius:4px;overflow:hidden;margin-bottom:12px}
 .sum-cell{background:var(--sf2);padding:12px;text-align:center}
 .sum-val{font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;font-weight:700;line-height:1}
 .sum-unit{font-size:.72rem;color:var(--mt)}
@@ -157,6 +157,7 @@ textarea.fi{resize:vertical;min-height:72px}
 .pb{flex:1;padding:10px 4px;border:1px solid var(--bd);border-radius:2px;background:var(--sf2);cursor:pointer;font-size:1.35rem;text-align:center;transition:all .15s}
 .pb:hover{border-color:var(--tx)}
 .pb.sel{background:var(--tx);border-color:var(--tx)}
+.app-hdr{flex-wrap:wrap}.dog-sw{display:flex;gap:6px;margin-left:auto;overflow-x:auto}.dog-chip{border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;border-radius:999px;padding:4px 12px;font:inherit;font-size:.78rem;cursor:pointer;white-space:nowrap}.dog-chip.on{background:#fff;color:#1A1614;font-weight:700}
 </style>
 </head>
 <body>
@@ -164,7 +165,7 @@ textarea.fi{resize:vertical;min-height:72px}
 <div class="toast-wrap" id="toasts"></div>
 <input type="date" id="date-picker" onchange="onDatePick(this.value)">
 <div id="main" style="display:flex;flex-direction:column;min-height:100vh">
-  <header class="app-hdr"><span style="font-size:1.15rem">🐾</span><span class="hdr-ttl">わんこごはん日誌</span></header>
+  <header class="app-hdr"><span style="font-size:1.15rem">🐾</span><span class="hdr-ttl">わんこごはん日誌</span><div class="dog-sw" id="dog-sw"></div></header>
   <main class="pg" id="page"></main>
   <nav class="bot-nav">
     <button class="nav-btn active" id="nav-record" onclick="goPage('record')"><span class="ni">📋</span><span>記録</span></button>
@@ -177,8 +178,8 @@ textarea.fi{resize:vertical;min-height:72px}
 </div>
 <script>
 const SB_URL='https://vssyhuwmyzrpzxansjxg.supabase.co';
-const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZzc3lodXdteXpycHp4YW5zanhnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUyODg1MjksImV4cCI6MjA5MDg2NDUyOX0.zzzRE_be_31iKWaph_NiLAUfLJotPVHV8xSgCnnNVWY';
-function sbH(up=false){const h={'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json'};if(up)h['Prefer']='resolution=merge-duplicates,return=representation';else h['Prefer']='return=representation';return h;}
+const SB_KEY='sb_publishable_iYiSAs-VhvyLaU9vbm3mmg_JzQlZOHC';
+function sbH(up=false){const h={'apikey':SB_KEY,'Content-Type':'application/json'};if(SB_KEY.startsWith('eyJ'))h['Authorization']='Bearer '+SB_KEY;h['Prefer']=up?'resolution=merge-duplicates,return=representation':'return=representation';return h;}
 async function sb(tbl,method='GET',qs='',body=null,up=false){
   const url=SB_URL+'/rest/v1/'+tbl+(qs?'?'+qs:'');
   const opts={method,headers:sbH(up)};
@@ -189,7 +190,14 @@ async function sb(tbl,method='GET',qs='',body=null,up=false){
   const t=await r.text();return t?JSON.parse(t):null;
 }
 let page='record',date=ltoday(),weekOffset=0,monthOffset=0;
-let foods=[],recs={},weights={},poops={},cfg={targetProtein:50,petName:'わんこ'};
+let foods=[],dogs=[],curDog='',recs={},weights={},poops={},cfg={targetProtein:50,petName:'わんこ'};
+function lsGet(k){try{return localStorage.getItem(k)}catch{return null}}
+function lsSet(k,v){try{localStorage.setItem(k,v)}catch{}}
+function dg(id){return dogs.find(d=>d.id===id)||null}
+function applyDog(){const d=dg(curDog);cfg.targetProtein=d?(parseFloat(d.target_protein)||50):50;cfg.petName=d?d.name:'わんこ';}
+function resetCache(){recs={};weights={};poops={};loaded.clear();}
+async function switchDog(id){if(id===curDog)return;curDog=id;lsSet('curDog',id);applyDog();resetCache();updateTitle();render();}
+function dayGram(d){const day=recs[d]||{};let g=0;['朝','昼','晩'].forEach(m=>{const r=day[m];if(r&&r.foodId&&r.amount!=null){const f=fd(r.foodId);if(f)g+=(parseFloat(f.serving_g)||0)*r.amount;}});return g;}
 const charts={},loaded=new Set();
 function ltoday(){const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())}
 function p2(n){return String(n).padStart(2,'0')}
@@ -203,9 +211,9 @@ async function ensureRange(s,e){
   const key=s+'__'+e;if(loaded.has(key))return;loaded.add(key);
   try{
     const[rv,wv,pv]=await Promise.all([
-      sb('records','GET','date=gte.'+s+'&date=lte.'+e+'&select=id,date,meal_time,food_id,amount'),
-      sb('weights','GET','date=gte.'+s+'&date=lte.'+e+'&select=id,date,weight'),
-      sb('poops','GET','date=gte.'+s+'&date=lte.'+e+'&select=id,date,status')
+      sb('records','GET','dog_id=eq.'+curDog+'&date=gte.'+s+'&date=lte.'+e+'&select=id,date,meal_time,food_id,amount'),
+      sb('weights','GET','dog_id=eq.'+curDog+'&date=gte.'+s+'&date=lte.'+e+'&select=id,date,weight'),
+      sb('poops','GET','dog_id=eq.'+curDog+'&date=gte.'+s+'&date=lte.'+e+'&select=id,date,status')
     ]);
     let d=s;while(d<=e){if(recs[d]===undefined)recs[d]={};if(weights[d]===undefined)weights[d]=null;if(poops[d]===undefined)poops[d]=null;d=addDays(d,1);}
     for(const r of rv||[]){recs[r.date][r.meal_time]={id:r.id,foodId:r.food_id,amount:r.amount};}
@@ -221,9 +229,9 @@ async function boot(){
 
   document.getElementById('page').innerHTML=ldH();
   try{
-    const[fr,sr]=await Promise.all([sb('foods','GET','order=created_at'),sb('settings','GET','select=key,value')]);
-    foods=fr||[];cfg={targetProtein:50};
-    for(const r of sr||[]){if(r.key==='targetProtein')cfg.targetProtein=parseFloat(r.value)||50;if(r.key==='petName')cfg.petName=r.value||'わんこ';}
+    const[fr,dr]=await Promise.all([sb('foods','GET','order=created_at'),sb('dogs','GET','order=sort,created_at')]);
+    foods=fr||[];dogs=dr||[];
+    const sv=lsGet('curDog');curDog=dg(sv)?sv:(dogs[0]?dogs[0].id:'');applyDog();
     updateTitle();await ensureDate(date);goPage('record');
   }catch(e){toast('データ読み込みに失敗しました','err');console.error(e);}
 }
@@ -239,9 +247,9 @@ async function renderRecord(){
   const pct=Math.min(Math.round(tp/tgt*100),100),over=tp>tgt,fc=over?'var(--rd)':pct>=80?'var(--gn)':pct>=50?'var(--yw)':'var(--rd)';
   const slots=MEALS.map(m=>{
     const r=day[m],fid=r?r.foodId:'',amt=r?r.amount:null,f=fid?fd(fid):null;
-    const p=f&&amt!=null?((f.protein||0)*amt).toFixed(1):null,c=f&&amt!=null?Math.round((f.calories||0)*amt):null;
+    const p=f&&amt!=null?((f.protein||0)*amt).toFixed(1):null,c=f&&amt!=null?Math.round((f.calories||0)*amt):null,gw=f&&amt!=null&&parseFloat(f.serving_g)>0?Math.round(f.serving_g*amt):null;
     const radios=[0.33,0.5,1].map(v=>'<label class="rl'+(amt===v?' sel':'')+((!fid)?' dis':'')+'"><input type="radio" name="amt-'+m+'" value="'+v+'" onchange="setAmt(\''+m+'\','+v+')" '+(amt===v?'checked ':'')+(!fid?'disabled':'')+'>'+AL[String(v)]+'</label>').join('');
-    return '<div class="meal-slot '+(f?'has-food':'')+'" id="slot-'+m+'"><div class="meal-hd"><span class="meal-lbl">'+ICONS[m]+' '+m+'</span>'+(f?'<button class="meal-clr" onclick="clrMeal(\''+m+'\')">✕ 削除</button>':'')+'</div><select class="meal-sel" name="meal-'+m+'" onchange="selMeal(\''+m+'\',this.value)"><option value="">— 選択してください —</option>'+foods.map(x=>'<option value="'+x.id+'"'+(x.id===fid?' selected':'')+'>'+escH(x.name)+'</option>').join('')+'</select>'+(f&&p!=null?'<div class="meal-info"><span>🥩 '+p+'g</span><span>🔥 '+c+'kcal</span></div>':'')+'<div class="amt-row"><span class="amt-lbl">量</span><div class="radio-g">'+radios+'</div></div></div>';
+    return '<div class="meal-slot '+(f?'has-food':'')+'" id="slot-'+m+'"><div class="meal-hd"><span class="meal-lbl">'+ICONS[m]+' '+m+'</span>'+(f?'<button class="meal-clr" onclick="clrMeal(\''+m+'\')">✕ 削除</button>':'')+'</div><select class="meal-sel" name="meal-'+m+'" onchange="selMeal(\''+m+'\',this.value)"><option value="">— 選択してください —</option>'+foods.map(x=>'<option value="'+x.id+'"'+(x.id===fid?' selected':'')+'>'+escH(x.name)+'</option>').join('')+'</select>'+(f&&p!=null?'<div class="meal-info">'+(gw!=null?'<span>⚖️ '+gw+'g</span>':'')+'<span>🥩 '+p+'g</span><span>🔥 '+c+'kcal</span></div>':'')+'<div class="amt-row"><span class="amt-lbl">量</span><div class="radio-g">'+radios+'</div></div></div>';
   }).join('');
   const pp=poops[date];
   const PSTATUS=['💩','😓','🚰','🩸'];
@@ -250,7 +258,7 @@ async function renderRecord(){
     +'<div class="card"><div class="card-lbl">🍽 給餌記録</div><div class="meal-slots">'+slots+'</div></div>'
     +'<div class="card"><div class="card-lbl">⚖️ 体重記録</div><div class="wt-row"><div class="wt-wrap"><input class="wt-input" id="wt-i" name="weight-'+date+'" type="number" step="0.01" min="0" max="100" value="'+(wt?wt.weight:'')+'" placeholder="例: 5.20"><span class="wt-unit">kg</span></div><button class="wt-btn" onclick="saveWt()">保存</button></div></div>'
     +'<div class="card"><div class="card-lbl">💩 うんちの状態</div><div class="poop-btns">'+pbtns+'</div></div>'
-    +'<div class="card"><div class="card-lbl">📊 本日のサマリー</div><div class="sum-grid"><div class="sum-cell"><div class="sum-val">'+tp.toFixed(1)+'<span class="sum-unit"> g</span></div><div class="sum-lbl">タンパク質</div></div><div class="sum-cell"><div class="sum-val">'+Math.round(tc)+'<span class="sum-unit"> kcal</span></div><div class="sum-lbl">カロリー</div></div></div><div class="prog-hd"><span>目標達成率</span><span><b>'+pct+'%</b>（目標 '+tgt+'g）</span></div><div class="prog-tr"><div class="prog-fl" style="width:'+pct+'%;background:'+fc+'"></div></div>'+(over?'<div class="achieved">✓ 目標達成！おつかれさまです 🎉</div>':'')+'</div>';
+    +'<div class="card"><div class="card-lbl">📊 本日のサマリー</div><div class="sum-grid"><div class="sum-cell"><div class="sum-val">'+tp.toFixed(1)+'<span class="sum-unit"> g</span></div><div class="sum-lbl">タンパク質</div></div><div class="sum-cell"><div class="sum-val">'+Math.round(tc)+'<span class="sum-unit"> kcal</span></div><div class="sum-lbl">カロリー</div></div><div class="sum-cell"><div class="sum-val">'+Math.round(dayGram(date))+'<span class="sum-unit"> g</span></div><div class="sum-lbl">食べた量</div></div></div><div class="prog-hd"><span>目標達成率</span><span><b>'+pct+'%</b>（目標 '+tgt+'g）</span></div><div class="prog-tr"><div class="prog-fl" style="width:'+pct+'%;background:'+fc+'"></div></div>'+(over?'<div class="achieved">✓ 目標達成！おつかれさまです 🎉</div>':'')+'</div>';
 }
 async function mvDate(n){const nx=addDays(date,n);if(n>0&&nx>ltoday())return;date=nx;document.getElementById('page').innerHTML=ldH();await ensureDate(date);renderRecord();}
 function openCal(){const p=document.getElementById('date-picker');p.value=date;p.max=ltoday();try{p.showPicker();}catch{p.click();}}
@@ -267,7 +275,7 @@ async function setAmt(m,amt){
   const r=recs[date]?recs[date][m]:null;if(!r||!r.foodId)return;
   const L={'0.33':'1/3','0.5':'1/2','1':'完食'};
   try{
-    await sb('records','POST','',{id:r.id,date:date,meal_time:m,food_id:r.foodId,amount:amt,updated_at:new Date().toISOString()},true);
+    await sb('records','POST','',{id:r.id,dog_id:curDog,date:date,meal_time:m,food_id:r.foodId,amount:amt,updated_at:new Date().toISOString()},true);
     recs[date][m]={id:r.id,foodId:r.foodId,amount:amt};
     renderRecord();toast(m+' '+L[String(amt)]+' で記録しました ✓','ok');
   }catch{toast('保存に失敗しました','err');}
@@ -284,7 +292,7 @@ async function togglePoop(status){
     catch{toast('削除に失敗しました','err');}
   }else{
     const id=ex?ex.id:uid();
-    try{await sb('poops','POST','',{id:id,date:date,status:status,updated_at:new Date().toISOString()},true);poops[date]={id:id,status:status};renderRecord();toast('うんち '+status+' を記録しました ✓','ok');}
+    try{await sb('poops','POST','',{id:id,dog_id:curDog,date:date,status:status,updated_at:new Date().toISOString()},true);poops[date]={id:id,status:status};renderRecord();toast('うんち '+status+' を記録しました ✓','ok');}
     catch{toast('保存に失敗しました','err');}
   }
 }
@@ -293,7 +301,7 @@ async function saveWt(){
   if(!w||w<=0){toast('体重を入力してください','err');return;}
   try{
     const ex=weights[date],id=ex?ex.id:uid();
-    await sb('weights','POST','',{id:id,date:date,weight:w,updated_at:new Date().toISOString()},true);
+    await sb('weights','POST','',{id:id,dog_id:curDog,date:date,weight:w,updated_at:new Date().toISOString()},true);
     weights[date]={id:id,weight:w};toast('体重 '+w+'kg を記録しました ⚖️','ok');
   }catch{toast('体重の保存に失敗しました','err');}
 }
@@ -342,7 +350,7 @@ function buildWkPanel(off,tgt,pcId,wcId){
   const poopCells=days.map(d=>{const pp=poops[d];const di=fmtD(d);return'<td class="wt-tcell '+(di.isToday?'wt-td':'')+'" style="font-size:.95rem">'+(pp?pp.status:'')+'</td>';}).join('');
   const hasWt=days.some(d=>weights[d]&&weights[d].weight);
   return'<div class="wk-bar"><button class="wk-btn" onclick="wkShift(-1)">◀</button><span class="wk-lbl">'+f0.short+'〜'+f6.short+'</span><button class="wk-btn" onclick="wkShift(1)" '+(off>=0?'disabled':'')+'>▶</button></div>'
-    +'<div class="card" style="padding:10px 8px 8px"><div class="card-lbl" style="padding-left:6px">🍽 給餌 ＋ タンパク質合計</div><div style="overflow-x:auto"><table class="week-tbl"><colgroup><col style="width:28px"><col><col><col><col><col><col><col></colgroup><thead><tr><th class="wt-hdr"></th>'+hdrs+'</tr></thead><tbody>'+mealRows+'<tr class="wt-tot"><td class="wt-tlbl">計</td>'+totCells+'</tr><tr class="wt-tot"><td class="wt-tlbl">便</td>'+poopCells+'</tr></tbody></table></div><div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;padding-top:6px;border-top:1px solid var(--bd2);font-size:.68rem;color:var(--mt)"><span>◯ 完食　△ 1/2　▲ 1/3</span><span style="margin-left:auto">目標 '+tgt+'g</span></div></div>'
+    +'<div class="card" style="padding:10px 8px 8px"><div class="card-lbl" style="padding-left:6px">🍽 給餌 ＋ タンパク質合計</div><div style="overflow-x:auto"><table class="week-tbl"><colgroup><col style="width:28px"><col><col><col><col><col><col><col></colgroup><thead><tr><th class="wt-hdr"></th>'+hdrs+'</tr></thead><tbody>'+mealRows+'<tr class="wt-tot"><td class="wt-tlbl">計</td>'+totCells+'</tr><tr class="wt-tot"><td class="wt-tlbl">量</td>'+days.map(d=>{const g=dayGram(d);return'<td class="wt-tcell" style="font-size:.68rem">'+(g>0?Math.round(g)+'g':'')+'</td>';}).join('')+'</tr><tr class="wt-tot"><td class="wt-tlbl">便</td>'+poopCells+'</tr></tbody></table></div><div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;padding-top:6px;border-top:1px solid var(--bd2);font-size:.68rem;color:var(--mt)"><span>◯ 完食　△ 1/2　▲ 1/3</span><span style="margin-left:auto">目標 '+tgt+'g</span></div></div>'
     +(hasWt?'<div class="card"><div class="card-lbl">⚖️ 体重推移</div><div class="chart-sm"><canvas id="'+wcId+'"></canvas></div></div>':'<div class="card" style="padding:12px 14px"><div style="font-size:.78rem;color:var(--mt);text-align:center">この週の体重記録はありません</div></div>');
 }
 function initWkC(off,pcId,wcId){
@@ -393,25 +401,36 @@ function btnShift(innId,n,cb){const inn=document.getElementById(innId);if(!inn){
 async function wkShift(n){const tgt=parseFloat(cfg.targetProtein)||50;btnShift('wk-inner',n,async()=>{weekOffset+=n;await Promise.all([ensureWeek(weekOffset-1),ensureWeek(weekOffset),weekOffset<0?ensureWeek(weekOffset+1):Promise.resolve()]);rebuildWk(tgt);});}
 async function mShift(n){const tgt=parseFloat(cfg.targetProtein)||50;btnShift('mth-inner',n,async()=>{monthOffset+=n;await Promise.all([ensureMth(monthOffset-1),ensureMth(monthOffset),monthOffset<0?ensureMth(monthOffset+1):Promise.resolve()]);rebuildMth(tgt);});}
 function renderMaster(){
-  const list=foods.length?'<ul class="food-list">'+foods.map(f=>'<li class="food-item"><span class="food-dot"></span><div class="food-info"><div class="food-nm">'+escH(f.name)+'</div><div class="food-mt">🥩 '+f.protein+'g ／ 🔥 '+f.calories+'kcal'+(f.maker?' ／ '+escH(f.maker):'')+'</div></div><div class="food-acts"><button class="btn btn-o btn-sm" onclick="openFoodMo(\''+f.id+'\')">編集</button><button class="btn btn-d btn-sm" onclick="delFood(\''+f.id+'\')">削除</button></div></li>').join('')+'</ul>':'<div class="empty"><p>まだ餌が登録されていません</p></div>';
+  const list=foods.length?'<ul class="food-list">'+foods.map(f=>'<li class="food-item"><span class="food-dot"></span><div class="food-info"><div class="food-nm">'+escH(f.name)+'</div><div class="food-mt">'+(parseFloat(f.serving_g)>0?'⚖️ '+f.serving_g+'g ／ ':'')+'🥩 '+f.protein+'g ／ 🔥 '+f.calories+'kcal'+(f.maker?' ／ '+escH(f.maker):'')+'</div></div><div class="food-acts"><button class="btn btn-o btn-sm" onclick="openFoodMo(\''+f.id+'\')">編集</button><button class="btn btn-d btn-sm" onclick="delFood(\''+f.id+'\')">削除</button></div></li>').join('')+'</ul>':'<div class="empty"><p>まだ餌が登録されていません</p></div>';
   document.getElementById('page').innerHTML='<div class="pg-hd"><div><div class="pg-lbl">マスタ</div><div class="pg-ttl">設定 ＆ 餌一覧</div></div><button class="btn btn-p btn-sm" onclick="openFoodMo()">＋ 追加</button></div>'
-    +'<div class="card"><div class="st-ttl">🐾 なまえ設定</div><div class="fg"><label class="fl" for="pet-nm">タイトルに表示するなまえ（未入力の場合「わんこ」）</label><input class="fi" id="pet-nm" name="pet-name" value="'+escA(cfg.petName||'わんこ')+'" placeholder="わんこ"></div><button class="btn btn-p btn-full" onclick="savePetName()">保存する</button></div>'
+    +'<div class="card"><div class="st-ttl" style="display:flex;justify-content:space-between;align-items:center">🐾 わんこ一覧<button class="btn btn-o btn-sm" onclick="openDogMo()">＋ 追加</button></div>'+dogs.map(d=>'<div class="food-item"><div class="food-info"><div class="food-nm">'+escH(d.name)+(d.id===curDog?' ✓':'')+'</div><div class="food-mt">🎯 目標 '+d.target_protein+'g</div></div><div class="food-acts"><button class="btn btn-o btn-sm" onclick="openDogMo(\''+d.id+'\')">編集</button>'+(dogs.length>1?'<button class="btn btn-d btn-sm" onclick="delDog(\''+d.id+'\')">削除</button>':'')+'</div></div>').join('')+'</div>'
     +'<div class="card" style="padding:0 0 1px">'+list+'</div>';
 }
-async function savePetName(){
-  const v=document.getElementById('pet-nm').value.trim()||'わんこ';
-  cfg.petName=v;
-  try{await sb('settings','POST','',{key:'petName',value:v},true);updateTitle();toast('「'+v+'ごはん日誌」に変更しました ✓','ok');}
+function openDogMo(id){
+  const d=id?dg(id):null;
+  document.getElementById('mo-in').innerHTML='<div class="mo-ttl">'+(d?'わんこを編集':'わんこを追加')+'</div><div class="fg"><label class="fl" for="dn">なまえ *</label><input class="fi" id="dn" value="'+escA(d?d.name:'')+'"></div><div class="fg"><label class="fl" for="dt">1日の目標タンパク質</label><div class="iw"><input class="fi" id="dt" type="number" step="0.1" min="0" value="'+(d?d.target_protein:50)+'"><span class="iu">g</span></div></div><div class="btn-row"><button class="btn btn-o btn-full" onclick="closeMo()">キャンセル</button><button class="btn btn-p btn-full" onclick="saveDog(\''+(id||'')+'\')">保存する</button></div>';
+  openMo();
+}
+async function saveDog(id){
+  const name=document.getElementById('dn').value.trim();if(!name){toast('なまえを入力してください','err');return;}
+  const nd={id:id||('dog_'+uid()),name:name,target_protein:parseFloat(document.getElementById('dt').value)||50,sort:id?(dg(id).sort||0):dogs.length};
+  try{await sb('dogs','POST','',nd,true);if(id){const i=dogs.findIndex(x=>x.id===id);dogs[i]=Object.assign(dogs[i],nd);}else dogs.push(nd);
+    if(!curDog||id===curDog){curDog=nd.id;lsSet('curDog',curDog);}applyDog();updateTitle();closeMo();renderMaster();toast(name+' を'+(id?'更新':'追加')+'しました','ok');}
   catch{toast('保存に失敗しました','err');}
+}
+async function delDog(id){
+  const d=dg(id);if(!confirm('「'+d.name+'」と、その子の記録をすべて削除しますか？'))return;
+  try{await sb('dogs','DELETE','id=eq.'+id);dogs=dogs.filter(x=>x.id!==id);if(curDog===id){curDog=dogs[0].id;lsSet('curDog',curDog);resetCache();}applyDog();updateTitle();renderMaster();toast('削除しました');}
+  catch{toast('削除に失敗しました','err');}
 }
 function openFoodMo(fid){
   const f=fid?fd(fid):null;
-  document.getElementById('mo-in').innerHTML='<div class="mo-ttl">'+(f?'餌を編集':'餌を追加')+'</div><div class="fg"><label class="fl" for="fn">餌の名前 *</label><input class="fi" id="fn" name="food-name" value="'+escA(f?f.name:'')+'" placeholder="例: チキン缶詰"></div><div class="fr"><div class="fg"><label class="fl" for="fp">タンパク質</label><div class="iw"><input class="fi" id="fp" name="food-protein" type="number" step="0.1" min="0" value="'+(f?f.protein:'')+'"><span class="iu">g</span></div></div><div class="fg"><label class="fl" for="fc">カロリー</label><div class="iw"><input class="fi" id="fc" name="food-cal" type="number" step="1" min="0" value="'+(f?f.calories:'')+'"><span class="iu">kcal</span></div></div></div><div class="fg"><label class="fl" for="fm">メーカー</label><input class="fi" id="fm" name="food-maker" value="'+escA(f?f.maker:'')+'"></div><div class="fg"><label class="fl" for="fmemo">メモ</label><textarea class="fi" id="fmemo" name="food-memo">'+escH(f?f.memo:'')+'</textarea></div><div class="btn-row"><button class="btn btn-o btn-full" onclick="closeMo()">キャンセル</button><button class="btn btn-p btn-full" onclick="saveFood(\''+(fid||'')+'\')" >保存する</button></div>';
+  document.getElementById('mo-in').innerHTML='<div class="mo-ttl">'+(f?'餌を編集':'餌を追加')+'</div><div class="fg"><label class="fl" for="fn">餌の名前 *</label><input class="fi" id="fn" name="food-name" value="'+escA(f?f.name:'')+'" placeholder="例: チキン缶詰"></div><div class="fr"><div class="fg"><label class="fl" for="fp">タンパク質（1食分）</label><div class="iw"><input class="fi" id="fp" name="food-protein" type="number" step="0.1" min="0" value="'+(f?f.protein:'')+'"><span class="iu">g</span></div></div><div class="fg"><label class="fl" for="fc">カロリー</label><div class="iw"><input class="fi" id="fc" name="food-cal" type="number" step="1" min="0" value="'+(f?f.calories:'')+'"><span class="iu">kcal</span></div></div></div><div class="fg"><label class="fl" for="fg">1食あたりの重さ</label><div class="iw"><input class="fi" id="fg" name="food-g" type="number" step="1" min="0" value="'+(f&&f.serving_g?f.serving_g:'')+'"><span class="iu">g</span></div></div><div class="fg"><label class="fl" for="fm">メーカー</label><input class="fi" id="fm" name="food-maker" value="'+escA(f?f.maker:'')+'"></div><div class="fg"><label class="fl" for="fmemo">メモ</label><textarea class="fi" id="fmemo" name="food-memo">'+escH(f?f.memo:'')+'</textarea></div><div class="btn-row"><button class="btn btn-o btn-full" onclick="closeMo()">キャンセル</button><button class="btn btn-p btn-full" onclick="saveFood(\''+(fid||'')+'\')" >保存する</button></div>';
   openMo();
 }
 async function saveFood(fid){
   const name=document.getElementById('fn').value.trim();if(!name){toast('名前を入力してください','err');return;}
-  const nf={id:fid||uid(),name:name,protein:parseFloat(document.getElementById('fp').value)||0,calories:parseFloat(document.getElementById('fc').value)||0,maker:document.getElementById('fm').value.trim(),memo:document.getElementById('fmemo').value.trim(),created_at:fid?(fd(fid)?fd(fid).created_at:new Date().toISOString()):new Date().toISOString()};
+  const nf={id:fid||uid(),name:name,protein:parseFloat(document.getElementById('fp').value)||0,calories:parseFloat(document.getElementById('fc').value)||0,serving_g:parseFloat(document.getElementById('fg').value)||0,maker:document.getElementById('fm').value.trim(),memo:document.getElementById('fmemo').value.trim(),created_at:fid?(fd(fid)?fd(fid).created_at:new Date().toISOString()):new Date().toISOString()};
   try{await sb('foods','POST','',nf,true);if(fid){const i=foods.findIndex(x=>x.id===fid);if(i>=0)foods[i]=nf;}else foods.push(nf);closeMo();renderMaster();toast(name+' を'+(fid?'更新':'追加')+'しました','ok');}
   catch{toast('保存に失敗しました','err');}
 }
@@ -421,16 +440,16 @@ async function delFood(fid){
   catch{toast('削除に失敗しました','err');}
 }
 function renderSettings(){
-  document.getElementById('page').innerHTML='<div class="pg-hd"><div><div class="pg-lbl">設定</div><div class="pg-ttl">Settings</div></div></div><div class="card"><div class="st-ttl">🎯 目標タンパク質量</div><div class="fg"><label class="fl" for="tgt-p">1日の目標タンパク質</label><div class="iw"><input class="fi" id="tgt-p" name="target-protein" type="number" step="0.1" min="0" value="'+(cfg.targetProtein||50)+'"><span class="iu">g</span></div></div><button class="btn btn-p btn-full" onclick="saveCfg()">保存する</button></div><div class="card"><div class="st-ttl">🔗 Supabase 接続情報</div><div style="font-size:.68rem;color:var(--mt);margin-bottom:4px">URL</div><div class="sb-box">'+SB_URL+'</div></div>';
+  document.getElementById('page').innerHTML='<div class="pg-hd"><div><div class="pg-lbl">設定</div><div class="pg-ttl">Settings</div></div></div><div class="card"><div class="st-ttl">🎯 '+escH(cfg.petName)+' の目標タンパク質量</div><div class="fg"><label class="fl" for="tgt-p">1日の目標タンパク質</label><div class="iw"><input class="fi" id="tgt-p" name="target-protein" type="number" step="0.1" min="0" value="'+(cfg.targetProtein||50)+'"><span class="iu">g</span></div></div><button class="btn btn-p btn-full" onclick="saveCfg()">保存する</button></div><div class="card"><div class="st-ttl">🔗 Supabase 接続情報</div><div style="font-size:.68rem;color:var(--mt);margin-bottom:4px">URL</div><div class="sb-box">'+SB_URL+'</div></div>';
 }
 async function saveCfg(){
   const v=parseFloat(document.getElementById('tgt-p').value);if(!v||v<=0){toast('正しい数値を入力してください','err');return;}
   cfg.targetProtein=v;
-  try{await sb('settings','POST','',{key:'targetProtein',value:String(v)},true);recs={};weights={};poops={};loaded.clear();toast('設定を保存しました 🎯','ok');}
+  try{await sb('dogs','PATCH','id=eq.'+curDog,{target_protein:v});const d=dg(curDog);if(d)d.target_protein=v;toast('設定を保存しました 🎯','ok');}
   catch{toast('保存に失敗しました','err');}
 }
 
-function updateTitle(){const n=cfg.petName||'わんこ';document.querySelector('.hdr-ttl').textContent=n+'ごはん日誌';}
+function updateTitle(){const n=cfg.petName||'わんこ';document.querySelector('.hdr-ttl').textContent=n+'ごはん日誌';const sw=document.getElementById('dog-sw');if(sw)sw.innerHTML=dogs.length>1?dogs.map(d=>'<button class="dog-chip'+(d.id===curDog?' on':'')+'" onclick="switchDog(\''+d.id+'\')">'+escH(d.name)+'</button>').join(''):'';}
 function openMo(){document.getElementById('mo').classList.add('open');}
 function closeMo(){document.getElementById('mo').classList.remove('open');}
 function toast(msg,type){const c=document.getElementById('toasts'),t=document.createElement('div');t.className='toast '+(type||'');t.textContent=msg;c.appendChild(t);setTimeout(()=>t.remove(),3100);}
